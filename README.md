@@ -104,7 +104,8 @@ python3 harness/check_sql_separation.py /path/to/your-project
 | :---: | :---: | :---: |
 | ![C端收银台](./docs/assets/06-mini-cashier-ui.png) | ![代理商小程序](./docs/assets/07-mini-agent-ui.png) | ![商户小程序](./docs/assets/08-mini-merchant-ui.png) |
 
-更多架构细节与免费主线视频目录：
+更多架构细节、开发排期与免费主线视频目录：
+- 🗓️ [14 天双项目公开迭代与开源路线图（每日更新）](./docs/ROADMAP.md)
 - 📘 [S01 企业级支付生产系统架构与实战目录](./docs/s01-payment-overview.md)
 - 📗 [S02 IOT共享充电宝 SaaS 系统架构全景](./docs/s02-powerbank-overview.md)
 
