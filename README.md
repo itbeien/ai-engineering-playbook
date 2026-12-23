@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Series-S01%20支付系统%20%2B%20S02%20共享充电宝-0969DA?style=flat-square" alt="Series" />
+  <img src="https://img.shields.io/badge/Series-S01%20支付系统%20%2B%20S02%20IOT共享充电宝-0969DA?style=flat-square" alt="Series" />
   <img src="https://img.shields.io/badge/Java-JDK%2025%20%7C%20Spring%20Boot%204-ED8B00?style=flat-square" alt="Java" />
   <img src="https://img.shields.io/badge/Frontend-Vue%203%20%7C%20Zero--Any%20TS-42B883?style=flat-square" alt="Frontend" />
   <img src="https://img.shields.io/badge/Multi--Agent-13%20AI%20Tools%20Sync-6F42C1?style=flat-square" alt="Multi-Agent" />
@@ -13,7 +13,7 @@
 </p>
 
 > **作者**：[@贝恩聊架构](https://github.com/itbeien)（`itbeien.cn`）
-> **仓库定位**：本仓库是《AI工程化企业级项目实战》系列（**S01 企业级支付生产系统** + **S02 共享充电宝 SaaS+IoT 生产系统**）的**官方开源资料与免费引流代码库**。
+> **仓库定位**：本仓库是《AI工程化企业级项目实战》系列（**S01 企业级支付生产系统** + **S02 IOT共享充电宝 SaaS 生产系统**）的**官方开源资料与免费引流代码库**。
 > 如果这套工程化工具箱帮你在团队或独立开发中少踩了坑，欢迎点亮右上角 **⭐️ Star**，持续接收每期实战代码与 AI 工具实测榜单更新！
 
 ---
@@ -27,7 +27,7 @@
 4. **越聊越健忘、Token 狂烧**：无约束全仓读代码，上下文污染导致后期输出质量断崖式下跌。
 5. **不知道哪个模型/工具真能打**：网上全是玩具级算法跑分，缺少真实生产级企业代码测评靶场。
 
-本仓库把我们在 **S01 支付系统** 与 **S02 共享充电宝** 两个真实生产级项目中跑通的 **4 大开源武器** 完整开放出来，**克隆即可套用到你自己的任意项目**。
+本仓库把我们在 **S01 支付系统** 与 **S02 IOT共享充电宝** 两个真实生产级项目中跑通的 **4 大开源武器** 完整开放出来，**克隆即可套用到你自己的任意项目**。
 
 ---
 
@@ -86,7 +86,7 @@ python3 harness/check_sql_separation.py /path/to/your-project
 
 ### 3. 查阅真实生产级代码与契约测试范例
 - **S01 企业级支付核心**：[examples/s01-payment-core/](./examples/s01-payment-core/README.md)（订单状态机防超退、多通道 SPI 智能路由、复式借贷恒等记账、分布式锁防空 Key、ArchUnit 分层守卫）
-- **S02 共享充电宝 SaaS+IoT**：[examples/s02-powerbank-saas/](./examples/s02-powerbank-saas/README.md)（跨项目通用 `AbstractDddArchitectureTest` 基类、阶梯计费领域模型与契约测试、网关安全契约测试）
+- **S02 IOT共享充电宝 SaaS**：[examples/s02-powerbank-saas/](./examples/s02-powerbank-saas/README.md)（跨项目通用 `AbstractDddArchitectureTest` 基类、阶梯计费领域模型与契约测试、网关安全契约测试）
 
 ### 4. 运行企业级 AI 编程实弹测评靶场
 查看 [benchmark/BENCHMARK_SPEC.md](./benchmark/BENCHMARK_SPEC.md) 与 [benchmark/LEADERBOARD.md](./benchmark/LEADERBOARD.md)，用统一 6 道生产真题与 `eval_harness.py` 自动裁判脚本对比不同 AI 模型和工具的真实工程交付能力。
@@ -105,7 +105,7 @@ python3 harness/check_sql_separation.py /path/to/your-project
 
 更多架构细节与免费主线视频目录：
 - 📘 [S01 企业级支付生产系统架构与实战目录](./docs/s01-payment-overview.md)
-- 📗 [S02 共享充电宝 SaaS+IoT 系统架构全景](./docs/s02-powerbank-overview.md)
+- 📗 [S02 IOT共享充电宝 SaaS 系统架构全景](./docs/s02-powerbank-overview.md)
 
 ---
 
