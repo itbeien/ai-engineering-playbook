@@ -2,13 +2,16 @@ package cn.itbeien.power.rental;
 
 import cn.itbeien.power.common.api.BizException;
 import cn.itbeien.power.common.api.ErrorCode;
+import cn.itbeien.power.rental.domain.iot.BinaryProtocolFrameCodec;
 import cn.itbeien.power.rental.domain.iot.CabinetCommandType;
 import cn.itbeien.power.rental.domain.iot.CabinetFrame;
 import cn.itbeien.power.rental.domain.iot.CabinetProtocolRegistry;
 import cn.itbeien.power.rental.domain.iot.CabinetProtocolSpi;
 import cn.itbeien.power.rental.domain.iot.SandboxCabinetProtocolAdapter;
+import cn.itbeien.power.rental.domain.model.BatteryState;
 import cn.itbeien.power.rental.domain.model.CabinetDevice;
 import cn.itbeien.power.rental.domain.model.CabinetSlot;
+import cn.itbeien.power.rental.domain.model.PortableBattery;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -122,5 +125,35 @@ class CabinetProtocolAndAssetContractTest {
         // 0xC6 强弹全宝 -> 剩余可用仓位全部置为 BORROWED，机柜进入缺宝状态
         assertTrue(cabinet.forcePopAll() >= 4);
         assertTrue(cabinet.isOutOfStock(60));
+    }
+
+    @Test
+    @DisplayName("真实二进制协议帧(2B长度+1B指令+1B版本+1B异或校验+4B批次号+负载)编解码一致且篡改异或必拦，充电宝0~4档位校验准确")
+    void realBinaryProtocolCodecAndBatteryLevelSemantics() {
+        BinaryProtocolFrameCodec codec = new BinaryProtocolFrameCodec();
+        byte[] payload = "202612230001".getBytes(StandardCharsets.UTF_8);
+        byte[] encoded = codec.encode(CabinetCommandType.BORROW_POWERBANK, (byte) 0x02, 6L, payload);
+
+        BinaryProtocolFrameCodec.BinaryPacket packet = codec.decode(encoded);
+        assertEquals(CabinetCommandType.BORROW_POWERBANK, packet.command());
+        assertEquals((byte) 0x02, packet.version());
+        assertEquals(6L, packet.batchNumber());
+        assertArrayEquals(payload, packet.payload());
+
+        // 篡改负载最后一字节 -> 必须触发 XOR 校验失败 SIGNATURE_INVALID
+        byte[] tampered = encoded.clone();
+        tampered[tampered.length - 1] ^= 0x01;
+        BizException ex = assertThrows(BizException.class, () -> codec.decode(tampered));
+        assertEquals(ErrorCode.SIGNATURE_INVALID.getCode(), ex.getCode());
+
+        // 充电宝 0~4 真实档位映射：level=1 -> 40%（不允许低电时不可借），level=3 -> 80%（可借）
+        PortableBattery low = new PortableBattery("beien-default", "PB-LOW", "DEV-1", "AG-1", 1, 1, BatteryState.ONLINE);
+        assertEquals(40, low.batteryPercent());
+        assertFalse(low.isRentable(false));
+        assertTrue(low.isRentable(true));
+
+        PortableBattery healthy = new PortableBattery("beien-default", "PB-OK", "DEV-1", "AG-1", 2, 3, BatteryState.NORMAL);
+        assertEquals(80, healthy.batteryPercent());
+        assertTrue(healthy.isRentable(false));
     }
 }
