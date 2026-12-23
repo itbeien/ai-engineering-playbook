@@ -86,7 +86,7 @@ python3 harness/check_sql_separation.py /path/to/your-project
 
 ### 3. 查阅真实生产级代码与契约测试范例
 - **S01 企业级支付核心**：[examples/s01-payment-core/](./examples/s01-payment-core/README.md)（订单状态机防超退、多通道 SPI 智能路由、复式借贷恒等记账、分布式锁防空 Key、ArchUnit 分层守卫）
-- **S02 IOT共享充电宝 SaaS**：[examples/s02-powerbank-saas/](./examples/s02-powerbank-saas/README.md)（跨项目通用 `AbstractDddArchitectureTest` 基类、阶梯计费领域模型与契约测试、网关安全契约测试）
+- **S02 IOT共享充电宝 SaaS**：[examples/s02-powerbank-saas/](./examples/s02-powerbank-saas/README.md)（跨项目通用 `AbstractDddArchitectureTest` 基类、阶梯计费领域模型与契约测试、网关安全契约测试；**欢迎各大充电宝厂商在 SaaS 系统中适配协议**）
 
 ### 4. 运行企业级 AI 编程实弹测评靶场
 查看 [benchmark/BENCHMARK_SPEC.md](./benchmark/BENCHMARK_SPEC.md) 与 [benchmark/LEADERBOARD.md](./benchmark/LEADERBOARD.md)，用统一 6 道生产真题与 `eval_harness.py` 自动裁判脚本对比不同 AI 模型和工具的真实工程交付能力。
