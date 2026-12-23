@@ -1,0 +1,16 @@
+{
+  "project": "my-enterprise-app",
+  "display_name": "企业级 AI 工程化实战项目",
+  "domain": "example.com",
+  "base_package": "com.example.app",
+  "author": "Your Team",
+  "forbidden_patterns": [
+    "192.168.0.1",
+    "LEGACY_CORP_NAME",
+    "HARDCODED_SECRET_PREFIX"
+  ],
+  "scan_dirs": [
+    "bainspec",
+    "project"
+  ]
+}

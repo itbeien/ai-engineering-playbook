@@ -1,0 +1,52 @@
+# Secrets & Local Credentials (NEVER commit)
+.env
+.env.*
+*Speech*.txt
+*secret*
+*credential*
+*.pem
+*.key
+*.p12
+
+# Internal Analysis & Large Media Artifacts
+01-analysis/
+*.mp4
+*.mov
+*.mkv
+*.wav
+*.mp3
+*.zip
+*.tar.gz
+*.rar
+
+# Java / Maven / Gradle
+*.class
+*.log
+*.jar
+*.war
+*.ear
+**/target/
+out/
+hs_err_pid*
+replay_pid*
+
+# Node / Frontend
+node_modules/
+dist/
+.pnpm-store/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# IDE & OS
+.DS_Store
+**/.idea/
+*.iws
+*.iml
+*.ipr
+.vscode/
+**/logs/
+/QR/

@@ -1,0 +1,25 @@
+{
+  "run_id": "20261218-022049-T01",
+  "timestamp": "2026-12-18T02:20:49",
+  "task": "T01",
+  "tool": "Antigravity",
+  "model": "S01-Baseline",
+  "rounds": 0,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "duration_sec": 0.0,
+  "static_gates": {
+    "desensitize": true,
+    "bom_baseline": true,
+    "sql_separation": true
+  },
+  "contract_tests": {
+    "modules": "pay-common,pay-trading",
+    "pattern": "PayTradingDomainAndArchTest",
+    "passed": true,
+    "elapsed_sec": 1.99,
+    "summary": "BUILD SUCCESS"
+  },
+  "all_passed": true,
+  "note": "基线自检：3项静态门禁+T01契约与ArchUnit全绿"
+}
