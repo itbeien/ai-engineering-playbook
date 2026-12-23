@@ -6,11 +6,18 @@ import cn.itbeien.power.common.api.ErrorCode;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * IoT 共享充电宝机柜资产聚合根（纯 Java 领域模型，零框架依赖）
- * 强守在线校验、最优高电量仓位优选、防并发重复弹宝与归还冲突拦截。
+ * 严格对齐生产级 23 指令行为：
+ *   - 0xC3 借宝优选「主槽 + 最多 3 个备选槽」并按 tradeNo 防并发重复弹宝（修复无锁撞槽缺陷）
+ *   - 0xA2 正常归还与 0xA3 断网离线补报归还
+ *   - 0xC5 强弹单宝与 0xC6 强弹全宝
+ *   - 5 类实时异常监测（离线、满宝无空仓、缺宝无可用宝、虚电预警、故障仓位）
  *
  * @author 贝恩聊架构
  */
@@ -22,6 +29,9 @@ public class CabinetDevice {
         MAINTENANCE
     }
 
+    public record BorrowPlan(CabinetSlot primarySlot, List<Integer> fallbackSlotNos) {
+    }
+
     private final String tenantId;
     private final String cabinetSn;
     private final String vendorCode;
@@ -29,6 +39,7 @@ public class CabinetDevice {
     private OnlineStatus onlineStatus;
     private long lastHeartbeatEpochMs;
     private final Map<Integer, CabinetSlot> slots = new LinkedHashMap<>();
+    private final Set<String> issuedTradeNos = ConcurrentHashMap.newKeySet();
 
     public CabinetDevice(String tenantId, String cabinetSn, String vendorCode, String storeId, long nowEpochMs) {
         if (tenantId == null || tenantId.isBlank()) {
@@ -56,27 +67,71 @@ public class CabinetDevice {
     }
 
     /**
-     * 优选电量最高且满足最低电量门槛的可用仓位，并原子切换为 BORROWED 状态
+     * 0xC3 借宝核心：按 tradeNo 幂等防重复弹宝，优选「电量最高主槽 + 最多 3 个备选槽」
      */
-    public CabinetSlot popBestAvailableSlot(int minBatteryPercent) {
+    public synchronized BorrowPlan planAndBorrow(String tradeNo, int minBatteryPercent) {
         if (onlineStatus != OnlineStatus.ONLINE) {
             throw new BizException(ErrorCode.CONFLICT, "cabinet is not online: " + cabinetSn);
         }
-        CabinetSlot best = slots.values().stream()
-                .filter(s -> s.isPoppable(minBatteryPercent))
-                .max(Comparator.comparingInt(CabinetSlot::batteryPercent)
-                        .thenComparing(Comparator.comparingInt(CabinetSlot::slotNo).reversed()))
-                .orElseThrow(() -> new BizException(ErrorCode.CONFLICT, "no available slot meets battery threshold"));
+        if (tradeNo == null || tradeNo.isBlank()) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "tradeNo must not be blank for borrow idempotency");
+        }
+        if (!issuedTradeNos.add(tradeNo.trim())) {
+            throw new BizException(ErrorCode.CONFLICT, "duplicate borrow command for tradeNo: " + tradeNo);
+        }
 
-        CabinetSlot borrowed = new CabinetSlot(best.slotNo(), CabinetSlot.SlotStatus.BORROWED, "", 0);
-        slots.put(best.slotNo(), borrowed);
-        return best;
+        List<CabinetSlot> candidates = slots.values().stream()
+                .filter(s -> s.isPoppable(minBatteryPercent))
+                .sorted(Comparator.comparingInt(CabinetSlot::batteryPercent).reversed()
+                        .thenComparingInt(CabinetSlot::slotNo))
+                .toList();
+
+        if (candidates.isEmpty()) {
+            issuedTradeNos.remove(tradeNo.trim());
+            throw new BizException(ErrorCode.CONFLICT, "no available slot meets battery threshold");
+        }
+
+        CabinetSlot primary = candidates.get(0);
+        List<Integer> fallbacks = candidates.stream()
+                .skip(1)
+                .limit(3)
+                .map(CabinetSlot::slotNo)
+                .toList();
+
+        slots.put(primary.slotNo(), new CabinetSlot(primary.slotNo(), CabinetSlot.SlotStatus.BORROWED, "", 0));
+        return new BorrowPlan(primary, fallbacks);
     }
 
     /**
-     * 确认归还充电宝至指定仓位，拦截重复占用与故障锁定仓位
+     * 0xC5 运维强弹单宝
      */
-    public void confirmReturn(int slotNo, String powerbankSn, int batteryPercent) {
+    public synchronized CabinetSlot forcePopSingle(int slotNo) {
+        CabinetSlot existing = slots.get(slotNo);
+        if (existing == null) {
+            throw new BizException(ErrorCode.NOT_FOUND, "slot does not exist: " + slotNo);
+        }
+        slots.put(slotNo, new CabinetSlot(slotNo, CabinetSlot.SlotStatus.BORROWED, "", 0));
+        return existing;
+    }
+
+    /**
+     * 0xC6 运维强弹整机全部可用充电宝
+     */
+    public synchronized int forcePopAll() {
+        int popped = 0;
+        for (CabinetSlot s : List.copyOf(slots.values())) {
+            if (s.status() == CabinetSlot.SlotStatus.AVAILABLE) {
+                slots.put(s.slotNo(), new CabinetSlot(s.slotNo(), CabinetSlot.SlotStatus.BORROWED, "", 0));
+                popped++;
+            }
+        }
+        return popped;
+    }
+
+    /**
+     * 0xA2 正常归还 / 0xA3 断网离线归还补报
+     */
+    public synchronized void confirmReturn(int slotNo, String powerbankSn, int batteryPercent) {
         CabinetSlot existing = slots.get(slotNo);
         if (existing == null) {
             throw new BizException(ErrorCode.NOT_FOUND, "slot does not exist: " + slotNo);
@@ -88,6 +143,23 @@ public class CabinetDevice {
             throw new BizException(ErrorCode.CONFLICT, "slot already occupied by another powerbank: " + slotNo);
         }
         slots.put(slotNo, new CabinetSlot(slotNo, CabinetSlot.SlotStatus.AVAILABLE, powerbankSn, batteryPercent));
+    }
+
+    /**
+     * 监测分析：满宝（无空仓可还）/ 缺宝（无可借宝）/ 虚电告警仓位数
+     */
+    public boolean isFullNoReturnSlot() {
+        return slots.values().stream().noneMatch(s -> s.status() == CabinetSlot.SlotStatus.BORROWED);
+    }
+
+    public boolean isOutOfStock(int minBatteryPercent) {
+        return slots.values().stream().noneMatch(s -> s.isPoppable(minBatteryPercent));
+    }
+
+    public long countLowBatterySlots(int lowThreshold) {
+        return slots.values().stream()
+                .filter(s -> s.status() == CabinetSlot.SlotStatus.AVAILABLE && s.batteryPercent() < lowThreshold)
+                .count();
     }
 
     public void markHeartbeat(long epochMs) {

@@ -3,9 +3,11 @@ package cn.itbeien.power.rental.domain.iot;
 import cn.itbeien.power.common.api.BizException;
 import cn.itbeien.power.common.api.ErrorCode;
 
+import java.util.List;
+
 /**
  * 跨厂商统一机柜通信标准帧（值对象）
- * 上层业务仅消费标准帧，绝不直接解析任何厂商私有二进制或 JSON 报文。
+ * 支持 23 条完整标准指令，并原生承载 0xC3 借宝指令的「主槽 + 最多 3 个备选槽」与业务单号幂等键。
  *
  * @author 贝恩聊架构
  */
@@ -14,8 +16,10 @@ public record CabinetFrame(
         String cabinetSn,
         CabinetCommandType command,
         int slotNo,
+        List<Integer> fallbackSlots,
         String powerbankSn,
         int batteryPercent,
+        String tradeNo,
         String sequenceId,
         long timestampEpochMs
 ) {
@@ -32,6 +36,10 @@ public record CabinetFrame(
         if (slotNo < 0) {
             throw new BizException(ErrorCode.BAD_REQUEST, "slotNo must be >= 0");
         }
+        fallbackSlots = fallbackSlots == null ? List.of() : List.copyOf(fallbackSlots);
+        if (fallbackSlots.size() > 3) {
+            throw new BizException(ErrorCode.BAD_REQUEST, "fallbackSlots must not exceed 3");
+        }
         if (batteryPercent < 0 || batteryPercent > 100) {
             throw new BizException(ErrorCode.BAD_REQUEST, "batteryPercent must be between 0 and 100");
         }
@@ -39,5 +47,6 @@ public record CabinetFrame(
             throw new BizException(ErrorCode.BAD_REQUEST, "sequenceId must not be blank");
         }
         powerbankSn = powerbankSn == null ? "" : powerbankSn.trim();
+        tradeNo = tradeNo == null ? "" : tradeNo.trim();
     }
 }

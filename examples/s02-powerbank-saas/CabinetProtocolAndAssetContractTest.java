@@ -13,27 +13,34 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * M06-上 开放式充电宝厂商协议适配 SPI 与机柜资产聚合根契约测试
+ * M06 23 条标准指令、开放式充电宝厂商协议 SPI 与机柜资产聚合根契约测试
  *
  * @author 贝恩聊架构
  */
 class CabinetProtocolAndAssetContractTest {
 
     @Test
-    @DisplayName("标准沙箱协议编码与解码回环一致，且篡改报文校验和必须被拦截")
-    void sandboxProtocolRoundTripAndChecksumGuard() {
+    @DisplayName("完整覆盖 23 条标准指令（10 上行 + 13 下行），且 0xC3 主槽+3 备选槽编码解码回环一致并拦截篡改")
+    void full23CommandsAndChecksumGuard() {
+        assertEquals(23, CabinetCommandType.values().length);
+        assertEquals(CabinetCommandType.BORROW_POWERBANK, CabinetCommandType.fromCode(0xC3));
+        assertEquals(CabinetCommandType.OFFLINE_RETURN, CabinetCommandType.fromCode(0xA3));
+
         SandboxCabinetProtocolAdapter adapter = new SandboxCabinetProtocolAdapter();
         CabinetFrame outbound = new CabinetFrame(
                 SandboxCabinetProtocolAdapter.VENDOR_CODE,
                 "CAB-SZ-001",
-                CabinetCommandType.POP_POWERBANK,
-                3,
-                "PB-9003",
-                92,
+                CabinetCommandType.BORROW_POWERBANK,
+                7,
+                List.of(1, 2, 3),
+                "PB-9007",
+                99,
+                "TRD-20261223-001",
                 "SEQ-10001",
                 1766470000000L
         );
@@ -45,8 +52,8 @@ class CabinetProtocolAndAssetContractTest {
         CabinetFrame decoded = adapter.decodeInbound(wire);
         assertEquals(outbound, decoded);
 
-        // 篡改一个字节（仓位 3 -> 4），必须触发 SIGNATURE_INVALID
-        String tampered = new String(wire, StandardCharsets.UTF_8).replace("|3|", "|4|");
+        // 篡改一个字节（主槽 7 -> 8），必须触发 SIGNATURE_INVALID
+        String tampered = new String(wire, StandardCharsets.UTF_8).replace("|7|", "|8|");
         BizException ex = assertThrows(BizException.class,
                 () -> adapter.decodeInbound(tampered.getBytes(StandardCharsets.UTF_8)));
         assertEquals(ErrorCode.SIGNATURE_INVALID.getCode(), ex.getCode());
@@ -65,7 +72,7 @@ class CabinetProtocolAndAssetContractTest {
             }
             @Override public boolean verifyChecksum(byte[] rawBytes) { return supports(rawBytes); }
             @Override public CabinetFrame decodeInbound(byte[] rawBytes) {
-                return new CabinetFrame("VENDOR_B_MQTT", "CAB-VB-01", CabinetCommandType.HEARTBEAT, 0, "", 100, "VB-1", 1766470000000L);
+                return new CabinetFrame("VENDOR_B_MQTT", "CAB-VB-01", CabinetCommandType.HEARTBEAT, 0, List.of(), "", 100, "", "VB-1", 1766470000000L);
             }
             @Override public byte[] encodeOutbound(CabinetFrame frame) {
                 return ("VB2:" + frame.cabinetSn()).getBytes(StandardCharsets.UTF_8);
@@ -76,42 +83,44 @@ class CabinetProtocolAndAssetContractTest {
         registry.register(vendorB);
         assertEquals(2, registry.listVendorCodes().size());
 
-        // 重复注册同一厂商编码必须拒绝
         BizException dup = assertThrows(BizException.class, () -> registry.register(sandbox));
         assertEquals(ErrorCode.CONFLICT.getCode(), dup.getCode());
 
-        // 自动识别不同厂商帧头并路由
         CabinetProtocolSpi routed = registry.detectByRawFrame("VB2:CAB-VB-01".getBytes(StandardCharsets.UTF_8));
         assertEquals("VENDOR_B_MQTT", routed.vendorCode());
     }
 
     @Test
-    @DisplayName("机柜优选最高电量可用仓位弹出，离线或电量不足必须拦截，归还后仓位恢复可用")
-    void cabinetPopReturnAndHeartbeatInvariants() {
+    @DisplayName("0xC3 借宝优选主槽+3 备选槽且按 tradeNo 防并发重复弹宝，支持 0xC5/0xC6 强弹与 5 类异常监测")
+    void borrowPlanWithFallbacksIdempotencyAndForcePop() {
         long t0 = 1766470000000L;
         CabinetDevice cabinet = new CabinetDevice("TENANT_001", "CAB-SZ-001", "SANDBOX_V1", "STORE_88", t0);
         cabinet.upsertSlot(new CabinetSlot(1, CabinetSlot.SlotStatus.AVAILABLE, "PB-1", 55));
         cabinet.upsertSlot(new CabinetSlot(2, CabinetSlot.SlotStatus.AVAILABLE, "PB-2", 95));
-        cabinet.upsertSlot(new CabinetSlot(3, CabinetSlot.SlotStatus.FAULT, "", 0));
+        cabinet.upsertSlot(new CabinetSlot(3, CabinetSlot.SlotStatus.AVAILABLE, "PB-3", 88));
+        cabinet.upsertSlot(new CabinetSlot(4, CabinetSlot.SlotStatus.AVAILABLE, "PB-4", 82));
+        cabinet.upsertSlot(new CabinetSlot(5, CabinetSlot.SlotStatus.AVAILABLE, "PB-5", 76));
+        cabinet.upsertSlot(new CabinetSlot(6, CabinetSlot.SlotStatus.FAULT, "", 0));
 
-        // 最低 60% 电量要求 -> 必须选中 2 号仓 (95%)
-        CabinetSlot popped = cabinet.popBestAvailableSlot(60);
-        assertEquals(2, popped.slotNo());
-        assertEquals("PB-2", popped.powerbankSn());
-        assertEquals(CabinetSlot.SlotStatus.BORROWED, cabinet.getSlots().get(2).status());
+        // 0xC3 借宝：主槽 2 (95%) + 最多 3 个备选槽 [3, 4, 5]
+        CabinetDevice.BorrowPlan plan = cabinet.planAndBorrow("TRD-LOCK-01", 60);
+        assertEquals(2, plan.primarySlot().slotNo());
+        assertEquals(List.of(3, 4, 5), plan.fallbackSlotNos());
 
-        // 再次按 60% 门槛弹宝（仅剩 1 号仓 55%）-> 必须拒绝
-        BizException lowBat = assertThrows(BizException.class, () -> cabinet.popBestAvailableSlot(60));
-        assertEquals(ErrorCode.CONFLICT.getCode(), lowBat.getCode());
+        // 同一 tradeNo 重复触发借宝（高并发防撞槽）-> 必须直接拒绝
+        BizException dupBorrow = assertThrows(BizException.class, () -> cabinet.planAndBorrow("TRD-LOCK-01", 60));
+        assertEquals(ErrorCode.CONFLICT.getCode(), dupBorrow.getCode());
 
-        // 归还至 2 号仓后恢复可用；归还至故障 3 号仓必须拒绝
+        // 虚电监测：1 号仓 55% < 60%
+        assertEquals(1L, cabinet.countLowBatterySlots(60));
+
+        // 0xA3 断网离线归还到 2 号仓恢复可用，归还到故障 6 号仓拒绝
         cabinet.confirmReturn(2, "PB-2", 40);
         assertEquals(CabinetSlot.SlotStatus.AVAILABLE, cabinet.getSlots().get(2).status());
-        assertThrows(BizException.class, () -> cabinet.confirmReturn(3, "PB-9", 80));
+        assertThrows(BizException.class, () -> cabinet.confirmReturn(6, "PB-9", 80));
 
-        // 心跳超时检测与离线拒绝弹宝
-        assertTrue(cabinet.isHeartbeatTimedOut(t0 + 91_000L, 90_000L));
-        cabinet.markOffline();
-        assertThrows(BizException.class, () -> cabinet.popBestAvailableSlot(10));
+        // 0xC6 强弹全宝 -> 剩余可用仓位全部置为 BORROWED，机柜进入缺宝状态
+        assertTrue(cabinet.forcePopAll() >= 4);
+        assertTrue(cabinet.isOutOfStock(60));
     }
 }

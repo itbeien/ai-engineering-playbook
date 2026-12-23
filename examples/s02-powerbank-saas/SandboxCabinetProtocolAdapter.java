@@ -4,12 +4,15 @@ import cn.itbeien.power.common.api.BizException;
 import cn.itbeien.power.common.api.ErrorCode;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 
 /**
  * 标准沙箱充电宝协议适配器参考实现（vendorCode = SANDBOX_V1）
- * 帧格式：SBX1|cabinetSn|command|slotNo|powerbankSn|batteryPercent|sequenceId|timestampEpochMs|crc32Hex\n
- * 各大硬件厂商可参照本实现快速完成私有协议接入。
+ * 覆盖全部 23 条标准指令（0xA0~0xE3），完整支持 0xC3 主槽+3 备选槽与 tradeNo 幂等透传。
+ * 帧格式：SBX1|cabinetSn|hexCmd|slotNo|fallbackCsv|powerbankSn|battery|tradeNo|seq|ts|crc32Hex\n
  *
  * @author 贝恩聊架构
  */
@@ -59,19 +62,28 @@ public class SandboxCabinetProtocolAdapter implements CabinetProtocolSpi {
         }
         String text = new String(rawBytes, StandardCharsets.UTF_8).trim();
         String[] parts = text.split("\\|", -1);
-        if (parts.length != 9) {
+        if (parts.length != 11) {
             throw new BizException(ErrorCode.BAD_REQUEST, "malformed SANDBOX_V1 frame field count");
         }
         try {
+            int cmdCode = Integer.decode(parts[2]);
+            List<Integer> fallbacks = parts[4].isBlank()
+                    ? List.of()
+                    : Arrays.stream(parts[4].split(","))
+                            .filter(s -> !s.isBlank())
+                            .map(Integer::parseInt)
+                            .toList();
             return new CabinetFrame(
                     VENDOR_CODE,
                     parts[1],
-                    CabinetCommandType.valueOf(parts[2]),
+                    CabinetCommandType.fromCode(cmdCode),
                     Integer.parseInt(parts[3]),
-                    parts[4],
-                    Integer.parseInt(parts[5]),
-                    parts[6],
-                    Long.parseLong(parts[7])
+                    fallbacks,
+                    parts[5],
+                    Integer.parseInt(parts[6]),
+                    parts[7],
+                    parts[8],
+                    Long.parseLong(parts[9])
             );
         } catch (IllegalArgumentException ex) {
             throw new BizException(ErrorCode.BAD_REQUEST, "malformed SANDBOX_V1 frame payload");
@@ -83,13 +95,18 @@ public class SandboxCabinetProtocolAdapter implements CabinetProtocolSpi {
         if (frame == null) {
             throw new BizException(ErrorCode.BAD_REQUEST, "frame must not be null");
         }
+        String fallbackCsv = frame.fallbackSlots().stream()
+                .map(String::valueOf)
+                .collect(Collectors.joining(","));
         String body = String.join("|",
                 "SBX1",
                 frame.cabinetSn(),
-                frame.command().name(),
+                frame.command().getHexCode(),
                 String.valueOf(frame.slotNo()),
+                fallbackCsv,
                 frame.powerbankSn(),
                 String.valueOf(frame.batteryPercent()),
+                frame.tradeNo(),
                 frame.sequenceId(),
                 String.valueOf(frame.timestampEpochMs())
         );
