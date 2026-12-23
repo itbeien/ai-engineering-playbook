@@ -12,8 +12,9 @@
   <img src="https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square" alt="License" />
 </p>
 
-> **作者**：[@贝恩聊架构](https://github.com/itbeien)（`itbeien.cn`）
-> **仓库定位**：本仓库是《AI工程化企业级项目实战》系列（**S01 企业级支付生产系统** + **S02 IOT共享充电宝 SaaS 生产系统**）的**官方开源资料与免费引流代码库**。
+> **作者**：[@贝恩聊架构](https://github.com/itbeien)（`itbeien.cn`）  
+> **仓库定位**：本仓库是《AI工程化企业级项目实战》系列（**S01 企业级支付生产系统** + **S02 IOT共享充电宝 SaaS 生产系统**）的**官方开源资料与免费引流代码库**。  
+> **硬件协议适配**：**欢迎各大充电宝厂商在 S02 IOT共享充电宝 SaaS 系统中适配协议**（可通过 GitHub Issue 或官网联系作者对接）。  
 > 如果这套工程化工具箱帮你在团队或独立开发中少踩了坑，欢迎点亮右上角 **⭐️ Star**，持续接收每期实战代码与 AI 工具实测榜单更新！
 
 ---
